@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bob's Stories">
+  <meta name="theme-color" content="#1e1409">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.svg">
+  <title>Bob Mortimer's Story Reader</title>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      background: radial-gradient(ellipse at 35% 45%, #3a2510 0%, #1e1409 60%, #120d04 100%);
+      font-family: 'Caveat', cursive;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 20px 12px 40px;
+      overflow-x: hidden;
+    }
+
+    /* Beer rings on table */
+    .ring {
+      position: fixed;
+      border-radius: 50%;
+      border: 2px solid rgba(160,110,40,0.22);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .napkin {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      background: #f3ede0;
+      box-shadow: 2px 3px 0 rgba(0,0,0,0.06), 10px 16px 50px rgba(0,0,0,0.7);
+      transform: rotate(-1.1deg);
+      padding: 20px 20px 30px;
+      z-index: 1;
+    }
+
+    /* Napkin fold lines */
+    .napkin::before {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 50%;
+      width: 1px;
+      background: linear-gradient(to bottom, transparent, rgba(160,130,80,0.25) 20%, rgba(160,130,80,0.25) 80%, transparent);
+      pointer-events: none;
+    }
+    .napkin::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; top: 50%;
+      height: 1px;
+      background: linear-gradient(to right, transparent, rgba(160,130,80,0.18) 15%, rgba(160,130,80,0.18) 85%, transparent);
+      pointer-events: none;
+    }
+
+    .stain-1 {
+      position: absolute; width: 110px; height: 85px;
+      top: -14px; right: 18px;
+      background: radial-gradient(ellipse, rgba(160,110,40,0.15) 0%, transparent 70%);
+      border-radius: 50% 60% 50% 40%;
+      transform: rotate(22deg);
+      pointer-events: none;
+    }
+    .stain-2 {
+      position: absolute; width: 60px; height: 50px;
+      bottom: 28px; left: -6px;
+      background: radial-gradient(ellipse, rgba(160,110,40,0.1) 0%, transparent 70%);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .inner { position: relative; z-index: 2; }
+
+    /* BOB SVG */
+    .bob-svg { display: block; margin: 0 auto 6px; width: 190px; height: 214px; }
+
+    .title { text-align: center; margin-bottom: 8px; transform: rotate(0.5deg); }
+    .title h1 { font-family: 'Caveat', cursive; font-weight: 700; font-size: clamp(18px, 5vw, 22px); color: #18100a; line-height: 1.2; }
+    .title p { font-size: 12px; color: #6b5030; font-style: italic; margin-top: 2px; }
+
+    .wobbly { width: 100%; height: 14px; margin: 4px 0 12px; overflow: visible; }
+
+    /* Story buttons */
+    .btn-label { font-size: 11px; color: #5a4022; font-style: italic; margin-bottom: 6px; }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 5px;
+      margin-bottom: 12px;
+    }
+
+    .story-btn {
+      font-family: 'Caveat', cursive;
+      font-size: clamp(10px, 2.8vw, 12px);
+      font-weight: 500;
+      color: #2a1a08;
+      background: rgba(180,140,70,0.10);
+      border: 1.2px solid rgba(90,64,34,0.35);
+      border-radius: 2px;
+      cursor: pointer;
+      padding: 5px 3px 4px;
+      line-height: 1.2;
+      text-align: center;
+      transition: all 0.12s ease;
+      -webkit-appearance: none;
+    }
+
+    .story-btn:hover { opacity: 0.8; transform: scale(1.03); }
+    .story-btn:active { transform: scale(0.96); }
+
+    .story-btn.active {
+      font-weight: 700;
+      color: #f3ede0;
+      background: #3a2510;
+      border-color: #3a2510;
+    }
+
+    /* Thinking state */
+    .thinking {
+      display: none;
+      text-align: center;
+      padding: 16px 0 8px;
+      font-size: 15px;
+      color: #6b5030;
+      font-style: italic;
+    }
+    .thinking.visible { display: block; }
+
+    .think-dots::after {
+      content: '';
+      animation: dots 1.4s steps(4, end) infinite;
+    }
+    @keyframes dots {
+      0%   { content: ''; }
+      25%  { content: '.'; }
+      50%  { content: '..'; }
+      75%  { content: '...'; }
+      100% { content: ''; }
+    }
+
+    /* Output */
+    .output { display: none; }
+    .output.visible { display: block; }
+
+    .output-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .output-title {
+      font-size: 14px;
+      color: #5a4022;
+      font-style: italic;
+      font-weight: 600;
+    }
+
+    .read-btn {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: 'Caveat', cursive;
+      font-size: 13px;
+      color: #5a4022;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      padding: 0;
+    }
+
+    .output-text {
+      font-size: clamp(14px, 4vw, 16px);
+      line-height: 1.8;
+      color: #18100a;
+      transform: rotate(0.2deg);
+    }
+
+    .placeholder {
+      font-size: 14px;
+      color: #9a8060;
+      font-style: italic;
+      text-align: center;
+      padding: 16px 0;
+    }
+
+    /* Envelope */
+    .envelope-wrap {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 14px;
+      margin-top: -4px;
+    }
+    .envelope {
+      position: relative;
+      width: 110px;
+      transform: rotate(1.8deg);
+      filter: drop-shadow(2px 3px 6px rgba(0,0,0,0.18));
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .envelope:hover {
+      transform: rotate(1.8deg) scale(1.06);
+      filter: drop-shadow(3px 5px 10px rgba(0,0,0,0.28));
+    }
+    .envelope:active {
+      transform: rotate(1.8deg) scale(0.97);
+    }
+    .envelope svg { display: block; width: 100%; }
+    .envelope-text {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -44%);
+      font-family: 'Caveat', cursive;
+      font-size: 13px;
+      font-style: italic;
+      color: #3a2510;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Install banner */
+    #install-banner {
+      display: none;
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #3a2510;
+      color: #f3ede0;
+      font-family: 'Caveat', cursive;
+      font-size: 15px;
+      padding: 14px 20px;
+      z-index: 100;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #install-banner.show { display: flex; }
+    #install-banner button {
+      font-family: 'Caveat', cursive;
+      font-size: 14px;
+      background: #f3ede0;
+      color: #3a2510;
+      border: none;
+      padding: 5px 14px;
+      cursor: pointer;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+    #dismiss-btn { background: transparent !important; color: #f3ede0 !important; text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+<!-- Beer rings -->
+<div class="ring" style="width:75px;height:75px;top:10%;left:5%"></div>
+<div class="ring" style="width:55px;height:55px;bottom:15%;right:6%"></div>
+<div class="ring" style="width:90px;height:90px;bottom:6%;left:10%;opacity:0.13"></div>
+<div class="ring" style="width:42px;height:42px;top:22%;right:12%;opacity:0.18"></div>
+
+<div class="napkin">
+  <div class="stain-1"></div>
+  <div class="stain-2"></div>
+
+  <div class="inner">
+
+    <!-- BOB LINE DRAWING -->
+    <svg class="bob-svg" viewBox="0 0 220 248" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <g stroke="#1c1008" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M68,46 C66,36 68,26 74,19 C80,12 90,7 102,5 C114,3 126,5 135,10 C144,15 150,23 152,32 C154,40 152,48 150,54" stroke-width="1.5"/>
+        <path d="M74,22 C82,18 94,17 106,18 C116,19 124,22 130,26" stroke-width="0.85"/>
+        <path d="M76,27 C84,23 96,22 108,23 C118,24 128,28 134,33" stroke-width="0.85"/>
+        <path d="M96,11 C100,8 106,7 110,8 C118,7 128,9 136,13" stroke-width="1.0"/>
+        <path d="M68,46 C64,56 62,68 63,80 C64,92 67,100 70,108" stroke-width="1.8"/>
+        <path d="M70,108 C72,118 74,126 76,132 C79,140 83,146 88,150 C94,155 101,158 110,158" stroke-width="1.8"/>
+        <path d="M110,158 C118,159 125,157 130,153 C135,149 139,143 141,136" stroke-width="1.8"/>
+        <path d="M141,136 C144,128 147,118 149,108 C151,98 152,88 151,78 C150,66 148,56 150,54" stroke-width="1.8"/>
+        <path d="M72,70 C76,64 82,61 90,60 C96,59 102,60 107,62" stroke-width="2.0"/>
+        <path d="M113,62 C118,60 126,59 133,61 C139,63 144,67 147,72" stroke-width="2.0"/>
+        <path d="M108,60 C109,56 111,54 113,56" stroke-width="1.0"/>
+        <path d="M76,78 C80,74 86,73 92,74 C96,75 99,77 100,80" stroke-width="1.6"/>
+        <ellipse cx="88" cy="81" rx="7" ry="5.5" stroke-width="1.3"/>
+        <circle cx="88" cy="81" r="3.2" stroke-width="1.1"/>
+        <circle cx="88.5" cy="81" r="1.4" fill="#1c1008" stroke="none"/>
+        <circle cx="87" cy="79.5" r="0.7" fill="#f3ede0" stroke="none"/>
+        <path d="M79,84 C83,87 88,88 93,87 C97,86 100,84 101,82" stroke-width="0.9"/>
+        <path d="M118,79 C122,75 128,73 134,74 C139,75 143,78 144,81" stroke-width="1.6"/>
+        <ellipse cx="131" cy="82" rx="7" ry="5.5" stroke-width="1.3"/>
+        <circle cx="131" cy="82" r="3.2" stroke-width="1.1"/>
+        <circle cx="131.5" cy="82" r="1.4" fill="#1c1008" stroke="none"/>
+        <circle cx="130" cy="80.5" r="0.7" fill="#f3ede0" stroke="none"/>
+        <path d="M122,85 C126,88 131,89 136,88 C140,87 143,85 144,83" stroke-width="0.9"/>
+        <path d="M107,63 C106,70 105,78 104,85" stroke-width="1.3"/>
+        <path d="M113,63 C114,70 115,78 116,85" stroke-width="1.3"/>
+        <path d="M104,85 C102,89 101,93 103,97 C105,101 109,104 110,106" stroke-width="1.5"/>
+        <path d="M116,85 C118,89 119,93 117,97 C115,101 111,104 110,106" stroke-width="1.5"/>
+        <path d="M103,97 C104,101 107,104 110,105 C113,104 116,101 117,97" stroke-width="1.4"/>
+        <path d="M97,97 C97,93 100,90 104,90 C107,90 109,92 109,95" stroke-width="1.4"/>
+        <path d="M123,97 C123,93 120,90 116,90 C113,90 111,92 111,95" stroke-width="1.4"/>
+        <path d="M100,106 C104,108 110,109 120,106" stroke-width="1.0"/>
+        <path d="M96,118 C100,115 105,113 110,113 C115,113 120,115 124,118" stroke-width="1.5"/>
+        <path d="M96,118 C99,123 104,126 110,126 C116,126 121,123 124,118" stroke-width="1.4"/>
+        <path d="M95,118 C93,119 92,121 93,122" stroke-width="1.0"/>
+        <path d="M125,118 C127,119 128,121 127,122" stroke-width="1.0"/>
+        <path d="M110,106 C109,109 108,112 110,114" stroke-width="0.9"/>
+        <path d="M97,102 C94,108 93,114 95,119" stroke-width="1.0"/>
+        <path d="M123,102 C126,108 127,114 125,119" stroke-width="1.0"/>
+        <path d="M100,138 C104,143 110,145 116,142 C120,140 123,137 124,134" stroke-width="0.9" opacity="0.5"/>
+        <path d="M63,80 C59,83 57,88 57,94 C57,100 59,105 63,107" stroke-width="1.4"/>
+        <path d="M150,78 C154,81 156,86 156,92 C156,98 154,103 150,106" stroke-width="1.4"/>
+        <path d="M96,160 C93,166 92,175 93,183" stroke-width="1.6"/>
+        <path d="M124,160 C127,166 128,175 127,183" stroke-width="1.6"/>
+        <path d="M93,183 C88,185 78,188 64,194 C50,200 36,208 28,216 C22,222 20,228 22,234 C26,242 40,247 60,249" stroke-width="1.8"/>
+        <path d="M127,183 C132,185 142,188 156,194 C170,200 184,208 192,216 C198,222 200,228 198,234 C194,242 180,247 160,249" stroke-width="1.8"/>
+        <path d="M60,249 C80,252 95,253 110,253 C125,253 140,252 160,249" stroke-width="1.8"/>
+        <path d="M93,183 C99,192 105,198 110,200 C115,198 121,192 127,183" stroke-width="1.7"/>
+        <path d="M34,221 C58,215 84,213 110,214 C136,213 162,215 186,221" stroke-width="0.65"/>
+        <path d="M28,232 C54,225 82,223 110,224 C138,223 166,225 192,232" stroke-width="0.65"/>
+        <path d="M36,243 C62,237 86,235 110,236 C134,235 158,237 184,243" stroke-width="0.65"/>
+      </g>
+    </svg>
+
+    <div class="envelope-wrap">
+      <div class="envelope" onclick="pickByTitle('Humpty Dumpty')">
+        <!-- Envelope SVG — hand-drawn biro style -->
+        <svg viewBox="0 0 110 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Envelope body -->
+          <path d="M4,8 C30,7 80,6 106,8 C107,24 107,52 106,64 C80,65 30,66 4,64 C3,52 3,24 4,8 Z"
+            fill="#f8f2e0" stroke="#8b6a30" stroke-width="1.2" stroke-linejoin="round"/>
+          <!-- Flap triangle (sealed) -->
+          <path d="M4,8 C28,8 82,8 106,8 L55,38 Z"
+            fill="#f0e8cc" stroke="#8b6a30" stroke-width="1.1" stroke-linejoin="round"/>
+          <!-- Bottom left fold line -->
+          <path d="M4,64 L55,38" stroke="#c4a86a" stroke-width="0.8" opacity="0.6"/>
+          <!-- Bottom right fold line -->
+          <path d="M106,64 L55,38" stroke="#c4a86a" stroke-width="0.8" opacity="0.6"/>
+          <!-- Little stamp top right -->
+          <rect x="88" y="11" width="13" height="16" rx="1" fill="#d4c09a" stroke="#8b6a30" stroke-width="0.8"/>
+          <path d="M90,15 C92,13 96,13 98,15 C99,17 99,20 97,21 C95,22 91,22 90,21 C89,19 89,16 90,15 Z" fill="#8b6a30" opacity="0.4"/>
+        </svg>
+        <div class="envelope-text">To Ffi</div>
+      </div>
+    </div>
+
+    <div class="title">
+      <h1>BOB MORTIMER'S<br>STORY READER</h1>
+      <p>tap a story, he'll have a think, then recount it</p>
+    </div>
+
+    <svg class="wobbly" viewBox="0 0 410 14">
+      <path d="M3,7 C30,4 60,10 95,7 C130,4 160,9 195,7 C230,5 260,9 295,7 C330,5 365,10 407,7" stroke="#8b6010" stroke-width="1.1" fill="none" stroke-linecap="round" opacity="0.55"/>
+    </svg>
+
+    <div class="btn-label">↓ pick a story</div>
+
+    <div class="btn-grid" id="btnGrid"></div>
+
+    <svg class="wobbly" viewBox="0 0 410 14">
+      <path d="M3,7 C35,10 70,5 105,7 C140,9 175,5 210,7 C245,9 280,5 315,7 C350,9 385,5 407,7" stroke="#8b6010" stroke-width="0.9" fill="none" stroke-linecap="round" opacity="0.4"/>
+    </svg>
+
+    <div class="thinking" id="thinking">
+      Bob's having a think<span class="think-dots"></span>
+    </div>
+
+    <div class="output" id="output">
+      <div class="output-header">
+        <div class="output-title" id="outputTitle"></div>
+        <button class="read-btn" id="readBtn" onclick="toggleRead()">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <path d="M2,6 L2,10 L5,10 L10,13 L10,3 L5,6 L2,6 Z" stroke="#5a4022" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12,5.5 C13,6.5 13.5,7.2 13.5,8 C13.5,8.8 13,9.5 12,10.5" stroke="#5a4022" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+          </svg>
+          <span id="readLabel">read aloud</span>
+        </button>
+      </div>
+      <div class="output-text" id="outputText"></div>
+    </div>
+
+    <div class="placeholder" id="placeholder">go on, pick one</div>
+
+  </div>
+</div>
+
+<!-- PWA Install Banner -->
+<div id="install-banner">
+  <span>Add Bob to your home screen</span>
+  <button id="dismiss-btn" onclick="dismissInstall()">not now</button>
+  <button onclick="installApp()">Add to Home Screen</button>
+</div>
+
+<script>
+  const STORIES = {
+    "Humpty Dumpty": `Right. So there's this egg. On a wall. Now I want to be clear — he's a large egg, seemingly sentient, sitting on a wall of his own volition. Nobody's put him there. This is where he's chosen to be. And you have to ask yourself: why is an egg on a wall? What's the appeal? I once sat on a wall in Middlesbrough for about twenty minutes waiting for a bus and even I, a man, found it uncomfortable. Anyway. Humpty Dumpty has a great fall. That's it. That's all we're told. We don't know how. Could have leaned too far. Could have been startled. Could have been a wasp — there are a lot of wasps in the original versions that nobody talks about. All the king's horses and all the king's men come to help, which raises the immediate question of what the horses are contributing to this. They've sent horses. To help with an egg. The horses can't put him together again. The men can't either. Nobody can. And the rhyme just... stops. He's not put back together. There's no resolution. He's just an egg on the floor that used to be on a wall. I've thought about this one a great deal and I think it might be the saddest story ever told.`,
+
+    "Goldilocks": `Right. So there's this lass — Goldilocks, she was called, on account of her hair, which was gold. Locks of it. Anyway. She's wandering through a forest, which even then I thought was a bad idea, and she finds a house. Empty. Belongs to three bears — a big one, a medium one, and a small one called Gerald. She goes in, tries their porridge. First one's too hot, second one's too cold, third one's just right so she eats the lot. Now I once ate a bowl of porridge that was too hot and I didn't break into someone's house over it, I just waited. But there you go. Then she tries their chairs. Breaks the little one. Then goes upstairs — which is a lot of commitment from someone who was just passing — and falls asleep in the small bear's bed. Bears come home, find her. She wakes up, screams, jumps out the window. And that's it. No resolution. The bears never get an apology. The chair's still broken. A man I knew called Trev Spatchcock once fell asleep in the wrong house after a works do and he at least had the decency to do the washing up before he left.`,
+
+    "Three Little Pigs": `Right. Three pigs — brothers, I think, though it's never confirmed — go off to build their own houses. First one builds it out of straw, which even the pig must have known was optimistic. Second one uses sticks. Third one, the clever lad, uses bricks. A wolf comes along — big fella, nasty — and he blows the straw one down, no bother. Pig runs to his brother's stick house. Wolf blows that down as well. Both pigs leg it to the brick house. Wolf tries to blow that down, can't do it, so he climbs on the roof to come down the chimney. Now at this point a man I know called Barry Greavsie would have just left, but the wolf commits. There's a pot of boiling water at the bottom. Wolf lands in it. And that's the end of the wolf. The three pigs live together in the brick house, which sounds lovely until you realise that two of them have just proved they can't be trusted with basic construction. Nobody mentions the straw or the sticks again.`,
+
+    "Little Red Riding Hood": `So there's this girl, always wears a red hood — it's her thing, nobody questions it — and she's going through the woods to her grandmother's house with a basket. Bread in it, I think. Maybe a sausage. A wolf stops her, asks where she's going, and she tells him. Which, and I want to be careful here, is a lot of information to give a wolf you've just met on a path. Wolf runs ahead, eats the grandmother, gets in her bed wearing her clothes. Girl arrives, sits down, starts saying "what big eyes you have" and so on — goes through the whole list — and eventually the wolf reveals himself and goes for her. A woodcutter bursts in, kills the wolf, cuts him open, and the grandmother comes out alive, which medically I have questions about. I once ate a scotch egg very quickly and felt bad for twenty minutes. The grandmother was apparently fine. They all have tea. Nobody discusses what just happened.`,
+
+    "Cinderella": `Right so there's this girl, Cinderella — lovely lass — living with her stepmother and two stepsisters who are absolutely horrible to her, making her do all the cleaning and whatnot. There's a ball at the palace. Stepsisters go. She can't go because she's got nothing to wear and also they've been quite cruel about the whole thing. Then her fairy godmother appears — just turns up, out of nowhere, which I think says something about timing — turns a pumpkin into a coach, mice into horses, and sorts her out a dress and glass slippers. Glass slippers. For dancing. Anyway off she goes to the ball, prince falls for her immediately, midnight comes and she has to run, loses one slipper on the way out. Prince goes round every house in the kingdom trying the slipper on women's feet, which is a strange way to conduct a courtship but there we are. Gets to Cinderella, fits perfectly, they get married. A fella I knew called Noel Crabapple once lost a shoe running for a bus and nobody married him.`,
+
+    "Jack & Beanstalk": `So there's this lad, Jack, and his mum, and they've got a cow. They're skint. Mum sends Jack to sell the cow. He comes back with some beans. Magic beans, he says. His mum is — and this is understandable — absolutely furious, throws the beans out the window. Next morning there's an enormous beanstalk going up into the clouds. Jack climbs it. At the top there's a castle, belongs to a giant. And there is a goose in there that lays golden eggs. Just the one goose. Very specific. Jack nicks the goose, comes back down, giant chases him, Jack chops the beanstalk down, giant falls and dies. And now Jack and his mum have a goose. I think about that sometimes — they sold the cow because they were struggling, and the solution turned out to be a magic goose, but only after a man was killed. My uncle Derek once grew some very large courgettes and thought that was impressive. He'd have been amazed by all this.`,
+
+    "Snow White": `Right. Snow White — fairest in the land, or so the mirror says, and it's a magic mirror so you'd hope it's not just being nice. Her stepmother the queen is furious about this, asks a huntsman to take Snow White into the woods and kill her. Huntsman can't bring himself to do it, lets her go. She finds a little cottage in the woods, goes in, finds seven tiny beds, falls asleep across them. Seven dwarves come home — Sleepy, Grumpy, and five others whose names I can never remember, one of them I always think is called Terence but that's not right. They let her stay. Queen finds out she's still alive via the mirror, comes disguised as an old woman, gives Snow White a poisoned apple. She bites it, falls into a deep sleep. Dwarves put her in a glass coffin, which is an unusual response. A prince comes along, kisses her, she wakes up, they get married. The queen gets her comeuppance but I can never remember exactly what it is. Shoes, I think. Hot ones.`,
+
+    "Ugly Duckling": `So there's a duck, hatches out with all her eggs, and one of the ducklings is bigger and greyer and different looking. All the other ducks are horrible to him — and the chickens as well, which feels like overstepping — and he runs away because it's all got a bit much. Has a very hard winter. Nearly freezes in a lake. Gets taken in by an old woman briefly but her cat and hen aren't keen. Eventually spring comes, he sees some swans on a lake, thinks "well that's it, they'll chase me off as well," swims over, looks in the water — and he's a swan. He always was. He just hadn't come into himself yet. All the other swans accept him immediately. Children come to feed them bread. It's quite moving actually. A lad I went to school with called Melvyn Floot had a similar arc — not a swan situation, obviously, but he had a very difficult few years and then got a lovely house in Yarm.`,
+
+    "Tortoise & Hare": `Right. A tortoise and a hare have a race. The hare is very fast and knows it. Tortoise is slow, everyone knows it, but he agrees to the race anyway. Off they go. Hare gets so far ahead so quickly that he decides to have a nap. Just lies down by the side of the track. Now a man I knew called Colin Breese once fell asleep during a five-a-side match and we never let him forget it, so I have some sympathy for the hare here. But here's the thing — the tortoise just keeps going. Slow and steady, right past the sleeping hare, all the way to the finish line. Wins the race. Hare wakes up, legs it, too late. The moral is that slow and steady wins the race, though I'd point out this only works if your opponent is arrogant enough to fall asleep in the middle of competing, which is quite a specific set of circumstances. Still. The tortoise won and he deserved it. Which is more than can be said for my brief attempt at learning the mandolin in 2009.`,
+
+    "Hansel & Gretel": `So there's these two kids, Hansel and Gretel, and their father is a woodcutter, and their stepmother has basically persuaded him to abandon them in the forest because there's not enough food. First time they leave them, Hansel has left a trail of white pebbles and they find their way home. Second time, he uses bread crumbs, which the birds eat, so they're properly lost now. They find a house made of gingerbread. Just a full house, made of biscuit. They start eating it, which is understandable. Witch comes out — she's been waiting for exactly this — takes them in, locks Hansel in a cage to fatten him up. Makes Gretel do all the cooking. Eventually witch tells Gretel to check the oven. Gretel says she doesn't know how. Witch leans in to show her. Gretel shoves her in the oven. Shuts the door. That's the end of the witch. They find the witch's treasure, find their way home, stepmother has died in the meantime which is convenient, and they all live happily ever after.`,
+
+    "Rumpelstiltskin": `Right. There's a miller who tells the king — completely unnecessarily — that his daughter can spin straw into gold. She cannot. King locks her in a room full of straw and says spin it into gold or you die. A small man appears — Rumpelstiltskin, though she doesn't know that yet — and offers to do it in exchange for her necklace. Does it. King sees the gold, locks her in a bigger room. Small man comes back, asks for her ring. Does it again. King's now going to marry her, but first, another room, more straw. Small man comes back, she's got nothing left to give, so she promises him her first child. Gold happens, marriage happens, baby arrives, small man comes to collect. She's distraught. He offers her a deal — if she can guess his name in three days, she can keep the baby. Two days of wrong guesses. On the third day her messenger spots him dancing round a fire singing his own name, which is a significant error of judgement. She says Rumpelstiltskin. He tears himself in half. A man called Derek Plunge once lost a bet and just paid up like a normal person.`,
+
+    "Emperor's New Clothes": `So there's this emperor, very vain, loves clothes more than anything. Two swindlers turn up claiming to be weavers who can make the most magnificent cloth in the world — cloth that's invisible to anyone who's stupid or unfit for their job. They set up looms, pretend to weave, take the emperor's money and silk and gold thread. Ministers check on progress, can see nothing, say it's magnificent. Emperor goes to look, can't see it either, says it's magnificent. Gets dressed in the invisible clothes, parades through town. Everyone says it's beautiful because nobody wants to look stupid. Then a small child shouts that the emperor hasn't got any clothes on. Emperor suspects the child is right but carries on the procession anyway, which shows a certain commitment. The swindlers are long gone. I once wore a shirt that everyone thought was a bit much and nobody said anything for three years.`,
+
+    "Little Mermaid": `So there's a mermaid — lives under the sea with her father who's a king with a big fork. She's obsessed with the human world, collects their stuff, forks and whatnot. Falls in love with a prince she sees on a boat during a storm, saves him from drowning, leaves him on a beach. Goes to a sea witch — dodgy character, lives with eels — trades her voice for a pair of legs. Deal is she's got to get the prince to fall in love with her before three days are up or she turns into sea foam. She goes up, meets the prince, he likes her but thinks the girl who saved him had a voice like hers, which she did, obviously, because it was her. Doesn't make the connection. In the original she dissolves into foam at dawn. In the Disney one she gets her voice back and they kiss and it's fine. I prefer the one where it works out. A man I knew called Ste Hookham once gave up something very precious for love and it didn't work out, but he's alright now. Got a nice fish tank.`,
+
+    "Sleeping Beauty": `Right. Princess born, big celebration, fairies all invited to give her gifts — beauty, grace, that sort of thing. One fairy not invited, turns up anyway, furious, curses the baby: she'll prick her finger on a spindle and die. Another fairy softens it to a hundred years' sleep instead of death, which is still a lot. King bans all spindles in the kingdom. Girl grows up, lovely, finds a spindle somewhere — because you can't ban everything — pricks her finger, falls asleep. Whole castle falls asleep with her, thorns grow all round it. Hundred years pass. Prince hears about it, hacks through the thorns, finds the castle, finds the girl, kisses her, she wakes up. Everyone wakes up. They get married. My nan once fell asleep in an armchair for what felt like a very long time and woke up thinking it was Thursday. It wasn't. It was still Tuesday.`,
+
+    "Pinocchio": `So there's a woodcarver called Geppetto — lovely old fella — and he carves a puppet out of wood and calls him Pinocchio. A fairy brings the puppet to life. Geppetto wants Pinocchio to go to school and be a real boy. Pinocchio immediately sells his school books to go to a puppet show. Gets captured, nearly burned, given gold coins, loses them, gets turned into a donkey for going to a place called Pleasure Island where boys are taken to have fun and then transformed, which is a lot. Eventually Geppetto goes looking for him, gets swallowed by a whale. Pinocchio also ends up in the whale, finds Geppetto, they escape by making the whale sneeze. Back on land, Pinocchio finally does some good deeds, fairy turns him into a real boy. The nose growing when he lies is in there throughout. He lies, the nose grows, it's very inconvenient. A lad I knew called Gary Pelmet couldn't lie convincingly either, but for different reasons. His face just went a colour.`,
+
+    "Boy Cried Wolf": `Right. There's a shepherd boy, looking after sheep on a hillside near a village. Gets bored — and you can understand it, it's not a varied job — and shouts wolf. Village rushes up the hill. No wolf. Boy thinks this is hilarious. Does it again. Village rushes up again. No wolf. They're not happy now. Then an actual wolf turns up, starts going for the sheep. Boy shouts wolf. Nobody comes. Because they think he's at it again. Sheep get got. The end. The moral is don't lie, or more specifically, don't lie about the specific thing you might genuinely need help with later, because you'll have used up people's goodwill and they won't believe you. I think about this one quite a lot actually. My mother used to tell it and then look at me in a very particular way, which I think was directed at an incident involving a lost coat that I'd rather not go into.`,
+
+    "Rapunzel": `Right. So there's this girl, Rapunzel, locked in a tower by a witch — no door, no stairs, just a window at the top. Witch gets up there by shouting "Rapunzel, Rapunzel, let down your hair" and the girl drops her hair down like a rope, which is an impressive length of hair. Very dedicated to the upkeep of it considering she's been in a tower. A prince comes along one day, hears her singing, falls for her immediately, copies the witch's method, gets in, they fall in love. Visit regularly. Witch finds out — I think Rapunzel mentions the prince without thinking, which is careless — witch cuts her hair off, banishes her to a desert, and when the prince next climbs up the hair comes loose and he falls into some thorns, goes blind. Wanders around for years. Eventually finds Rapunzel in the desert, she cries on his eyes, he can see again. They go off and live happily ever after. A man I knew called Phil Cosgrove once grew his hair quite long for a sponsored event and got it trapped in a filing cabinet. He was fine but it was a whole thing.`,
+
+    "Puss in Boots": `So there's this lad, youngest of three brothers, and when their father dies he gets nothing except the cat. Brothers get the mill and the donkey. He's a bit fed up about this. But the cat — and this is the thing — the cat is clever. Very clever. Cat asks for a pair of boots, which the lad provides, and then the cat goes off and starts telling everyone that his owner is the Marquis of Carabas, which he isn't, he's just a lad with a cat. Cat brings gifts to the king, keeps bigging up this fake marquis. Arranges for the lad to look like he's been robbed so the king gives him fine clothes. There's a giant who can turn into animals — cat tricks him into becoming a mouse, eats him, claims his castle. King turns up, thinks the lad owns the castle, lets him marry the princess. The cat becomes a great lord. The lad just sort of went along with it. I had a cat once called Brian who showed no interest whatsoever in improving my social standing. Just sat on the boiler and looked at me with very flat eyes.`,
+
+    "Pied Piper": `Right. So there's this town, Hamelin, absolutely overrun with rats. Just everywhere. Rats in the bread, rats in the beds, rats in places you really don't want rats. A man appears — stranger, very colourful coat — and says he can get rid of them. Town says yes please, names a price, agrees to pay it. Man plays his pipe, rats follow him — all of them, every single rat — and he leads them to a river where they drown. Job done. No more rats. Town then refuses to pay him. Just decides not to. Now this, I want to be clear, is a very poor decision. Man plays his pipe again, this time the children follow him. All the children. He leads them to a mountain, a door opens, they go in, door closes. One lad who couldn't keep up because of a bad leg is the only one left. Children never come back. Town is bereft. And the lesson is: pay people what you agreed to pay them. A man called Terence Hookfoot once tried to renegotiate after the job was done and it didn't go well for him either, though in his case it was a kitchen extension rather than a magic flute situation.`,
+
+    "Thumbelina": `So there's this tiny girl — Thumbelina, she's called, on account of being the size of a thumb — born from a flower seed, lives in a walnut shell bed, sails on a tulip leaf. Lovely little life. Then a toad kidnaps her for her son to marry, which is immediately horrible. She escapes, lives in a field for a bit, befriends a swallow with a broken wing, nurses it back to health. Then a mole wants to marry her — quite insistent about it — she doesn't want to at all but feels she has to agree because she's been living on his land. Swallow comes back, offers her a ride to a warm country, she goes, and in the warm country there are little people her own size, and a tiny flower prince who asks her to marry him, which she does, and she gets wings. And a new name, which I've forgotten. It's a better name than Thumbelina. I think about the mole sometimes. He was quite keen and everything just went wrong for him. A man I knew called Keith Blunder had a similar experience with a woman he met at a waterpark.`,
+
+    "The Frog Prince": `Right. So there's a princess, very elegant, playing with her golden ball by a well. Ball falls in the well. A frog appears, offers to get it back, but says she has to promise to let him be her friend and eat at her table and sleep on her pillow. She agrees, fully intending not to honour this, gets the ball, legs it. Frog turns up at the castle later, knocks on the door. King finds out she made a promise and makes her honour it, because a promise is a promise. Frog eats at the table. Frog sleeps on the pillow. In some versions she's so disgusted she throws him at the wall, and hitting the wall breaks the spell and he becomes a prince. In nicer versions she kisses him. Either way — prince. They get married. I once made a promise to a man called Gerald Pudge that I'd help him move a wardrobe on a Sunday and I honoured it even though it was raining and the wardrobe was on the third floor. I'm not comparing myself to the princess but I do feel the principle is the same.`,
+
+    "Aladdin": `So there's this lad, Aladdin, bit of a street kid, Agrabah — which I always think sounds like a biscuit but it's actually a city. A villain pretends to be his uncle, takes him into a cave to get a magic lamp, then traps him in the cave when Aladdin won't hand the lamp over immediately. Aladdin's stuck in the cave with the lamp and accidentally discovers there's a genie in it. Big genie. Three wishes. Gets out, goes home, falls in love with the princess, uses the genie to set himself up as a prince so he can court her. Villain finds the lamp, uses it himself, causes chaos, Aladdin has to get the lamp back without using his third wish. Does it through cleverness. Marries the princess. The genie gets freed, which is lovely. I've thought about what I'd wish for and I think I'd want the ability to always find a parking space, some sort of agreement with wasps, and possibly a very comfortable chair that follows me around. Though that third one might cause problems in shops.`,
+
+    "Ali Baba": `Right. Ali Baba — woodcutter, not very wealthy, living near a forest. One day he's in the trees and he sees a gang of forty thieves arrive at a rock face, say "Open Sesame," a door opens, they go in with their treasure, come back out, door closes. He remembers the words. Goes back, opens the door himself, takes some of the treasure, goes home. His sister-in-law borrows some scales to measure the gold and a gold coin gets stuck to the scales, which is how the brother finds out. Thieves notice their treasure's been disturbed, try to find who did it. Captain of the thieves hides his men in forty oil jars — tells the merchant he's delivering oil — gets invited to stay the night. The servant girl, Morgiana, checks the jars, finds the men, pours boiling oil in all of them. Kills the lot. The captain escapes, comes back disguised as a merchant, gets found out by Morgiana who does a dance with a knife and stabs him. Ali Baba is very grateful. I think the scale thing is what gets me — the whole thing unravelled because of borrowed kitchen equipment.`,
+
+    "Sinbad the Sailor": `So there's this fella, Sinbad, from Baghdad, very wealthy, goes on seven voyages, each one more dangerous than the last. On one of them he lands on what he thinks is an island, lights a fire, the island wakes up because it's actually a massive whale, nearly drowns. On another voyage he gets carried off by a giant bird called a Roc — enormous thing, takes him to a valley full of diamonds and enormous snakes. He ties himself to the bird's leg to get out. Another time he's on an island with a horrible old man who jumps on his back, won't get off — the Old Man of the Sea, he's called — and Sinbad has to get him drunk on wine to make him let go. He does seven voyages and survives all of them and comes home rich each time. There's a version where he meets a poorer Sinbad who's been a porter and they become friends, which I find very touching. My friend Paul once went on a fishing trip to France and got his rod caught in a tree on the first day. Different scale of adventure but similar energy.`,
+
+    "Beauty and the Beast": `Right. So there's a merchant, loses all his money, tries to pick a rose from a garden to bring home to his youngest daughter, Beauty. Garden belongs to a beast — big horrible-looking creature — who says he can have the rose but only if he sends his daughter to live at the castle. Merchant goes home, tells Beauty, she agrees to go. Beast is very rich, very kind to her really, but asks her every night if she'll marry him, and every night she says no. She gets homesick, asks to visit her father, beast lets her go but asks her to come back within a week. Sisters keep her longer out of jealousy. Beast is devastated, starts dying, apparently. Beauty has a dream about it, rushes back, finds him nearly dead, says she loves him, that breaks the spell, he becomes a prince. They get married. Now I've always thought the sisters were given quite a harsh punishment in some versions — turned to stone. That seems steep for keeping your sister an extra few days. A man I knew called Roger Stamp was turned to stone once — metaphorically, he just became very still after a difficult meeting about spreadsheets.`,
+
+    "Twelve Dancing Princesses": `So there's a king with twelve daughters and every morning their dancing shoes are worn through, completely worn out, and nobody knows why because the doors are locked at night. King says whoever can figure it out can marry one of them, but anyone who fails after three days gets executed, which is a very aggressive approach to a shoe mystery. Several princes try and fail. A soldier gets a tip from an old woman — don't drink the wine the princesses give you at bedtime. He pretends to sleep, follows them through a trapdoor, through an enchanted forest with silver and gold trees, to an underground lake, across to a castle where twelve princes are waiting and they all dance all night. He follows them back, brings a golden branch as proof. Three nights, three branches. Tells the king. Princesses have to admit it. Soldier marries the eldest. The underground princes get released from whatever spell they were under. Nobody really explains what the spell was. I think about the father. He almost executed people over this. You'd think he could have just asked.`,
+
+    "Rapunzel": `Right. So there's this girl, Rapunzel, locked in a tower by a witch — no door, no stairs, just a window at the top. Witch gets up there by shouting "Rapunzel, Rapunzel, let down your hair" and the girl drops her hair down like a rope, which is an impressive length of hair. Very dedicated to the upkeep of it considering she's been in a tower. A prince comes along one day, hears her singing, falls for her immediately, copies the witch's method, gets in, they fall in love. Visit regularly. Witch finds out — I think Rapunzel mentions the prince without thinking, which is careless — witch cuts her hair off, banishes her to a desert, and when the prince next climbs up the hair comes loose and he falls into some thorns, goes blind. Wanders around for years. Eventually finds Rapunzel in the desert, she cries on his eyes, he can see again. They go off and live happily ever after. A man I knew called Phil Cosgrove once grew his hair quite long for a sponsored event and got it trapped in a filing cabinet. He was fine but it was a whole thing.`,
+
+    "Brave Little Tailor": `So there's a tailor sitting at his work, eating jam, and a load of flies land on his jam. He swats them — kills seven in one blow. Puts it on a belt: "Seven at one blow." Goes out into the world. Everyone thinks he means seven men. Giant challenges him, throws a rock so high it disappears. Tailor squeezes a cheese until whey drips out, says he squeezed water from a stone. Giant is genuinely baffled. They sleep in the same bed, tailor moves a beam into the giant's spot and sleeps elsewhere, giant hits the beam all night thinking it's the tailor. Eventually the tailor ends up at a king's court, marries the princess, but the princess finds out he's just a tailor, is quite upset. Tailor just talks his way through every situation. In the end he shouts military orders in his sleep convincingly enough that everyone believes him. He's not clever exactly, just relentlessly confident. I once told a man I could fix a boiler when I couldn't. I got away with it for about four minutes.`,
+
+    "The Snow Queen": `Right. So there's a magic mirror — made by a devil or a troll depending on the version — that makes everything look ugly and distorted. It shatters, tiny pieces get into people's eyes and hearts, makes them cold. A boy, Kay, gets a piece in his eye and his heart, becomes cold and cruel, gets taken away on the Snow Queen's sledge. His best friend Gerda goes to find him. She visits a garden where flowers tell her stories, she talks to a crow, a robber girl, a reindeer. Eventually the reindeer takes her to the Snow Queen's palace in Lapland, which is vast and empty and very cold. Gerda finds Kay in a huge frozen hall, trying to spell "eternity" with pieces of ice — Snow Queen's idea of a game. Gerda cries on him, warm tears melt the ice in his heart, he cries too and the mirror shard washes out. They go home. It's a long one. A man I knew called Bernard Chips had a piece of grit in his eye for a week once and nobody told a story about him, which I've always thought was a missed opportunity.`,
+
+    "Goldfish Wishes": `Right. So this is the Russian version — well, one version — of the fisherman and the fish. Old fisherman, very poor, catches a magic goldfish, fish says please let me go, I'll grant you wishes. Fisherman, being a decent sort, lets it go for free, doesn't even ask for anything. Goes home, tells his wife. Wife is absolutely furious. Says go back and ask for a new washtub. Fish says fine, here's the washtub. Wife says now ask for a new house. Fish says fine. Then wife wants to be a noblewoman. Then a queen. Then she wants to be ruler of the sea with the fish as her servant. Fisherman goes back to ask this — reluctantly, you can tell — and comes back to find the wife sitting outside their original broken-down hut with the old broken washtub. Back to the start. The fish drew a line. I've always thought the fisherman was a decent man put in a very difficult position. A man called Dave Pringle I knew was in a similar situation with a conservatory that kept getting extended by request until the house was basically all conservatory.`,
+
+    "King Midas": `So there's this king, Midas — very fond of gold, fonder than was entirely wise — and he does a favour for a satyr called Silenus, who's a friend of the god Dionysus. Dionysus offers him a reward. Midas says he wants everything he touches to turn to gold. Dionysus grants this and you can tell he thinks it's a bad idea but doesn't say so. Midas is thrilled. Touches a rose — gold. Touches his food — gold. Can't eat. Touches water — gold. Can't drink. Then — and this is the terrible bit — his daughter runs up to hug him and he turns her to gold. Statue. At this point he begs Dionysus to take it back. Dionysus, to his credit, does — sends him to wash in a river, the power goes into the river. Daughter comes back. Midas learns his lesson about greed. Though in some versions he goes on to make more poor decisions, which feels very human. I once asked for too many chips and had to eat them all because I'd specifically asked and I wasn't prepared to look foolish.`,
+
+    "Anansi the Spider": `Right. So Anansi is a spider — well, he's a spider who's also a man depending on the story, you don't get too hung up on it — and he's the trickster figure from West African and Caribbean folklore. Very clever. He wants to own all the stories in the world, which at the time belong to the Sky God, Nyame. Nyame says fine, bring me three things: Onini the python, Osebo the leopard, and the hornets. Anansi goes to Onini, says the python's not as long as a branch, python lies next to the branch to prove he is, Anansi ties him to it. Done. Goes to Osebo, digs a pit, leopard falls in, Anansi offers to help get him out, gets a stick, leopard grabs the stick, ends up tied up in a bent sapling — I think, it's a bit involved. Gets the hornets by offering them shelter in a gourd and then sealing the gourd. Takes all three to Nyame. Gets the stories. That's why stories exist. There's something lovely about that. I've been telling stories all my life and I never thought to check who they belonged to. Could have been anyone's.`,
+
+    "Baba Yaga": `So Baba Yaga is a witch — Russian, very old, lives in a hut that stands on chicken legs, which I find extraordinary every time I think about it. The hut rotates. She has a fence made of bones with skulls on top. She flies around in a mortar and pestle, which is a choice. In various stories she helps young people who are polite and ask properly, and eats those who aren't. A girl called Vasilisa comes to her for fire because her stepmother sent her on an impossible errand hoping she'd be eaten. Baba Yaga makes her do impossible tasks — sort through millet and poppyseed, clean the whole hut — Vasilisa's magic doll helps her do it all through the night. Baba Yaga's impressed. Gives her the fire. The fire, when Vasilisa brings it home, burns the stepmother and her daughters to ash. A bit much perhaps. But there it is. I had a gas fire once that was temperamental but nothing like this. And it was on a fixed base, which I'm grateful for.`,
+
+    "Issun-Boshi": `Right. So this is a Japanese story. A couple who desperately want a child pray for one, and eventually they get one — but he's only one inch tall. Stays one inch tall. His name means "one-inch boy." They love him very much but eventually he says he wants to go to the capital and make his way in the world. He sets off in a rice bowl for a boat, using a chopstick as a oar and a needle as a sword. Gets to the capital, becomes a servant in a noble household, falls in love with the daughter of the house, which causes some awkwardness on account of the size situation. One day two demons attack the noble family, Issun-Boshi fights them both off with his tiny needle — one of them swallows him, he pokes around from the inside until the demon spits him back out, which is unpleasant but effective. Demons flee, drop a magic mallet, the daughter uses it to make Issun-Boshi full-sized. They get married. The needle-sword image has stayed with me. A man called Reg Spoon from Stockton once tried to make a point in a meeting using only a paperclip and I thought of Issun-Boshi the whole time.`,
+
+    "How the Camel Got His Hump": `Right. This is a Kipling one. In the very beginning when the world was new, all the animals were being made to work by Man. Horse, dog, ox — all working away. The camel refuses to do anything, just says "humph" to everything he's asked. The other animals complain. The djinn of all deserts comes to sort it out, tells the camel to work. Camel says humph. The djinn says right, and makes the humph permanent. The camel's back goes up in a great hump. Djinn tells him the hump will let him go three days without water, to make up for the three days he didn't work when everyone else did. Camel goes off to work. Still says humph occasionally. Still hasn't caught up, according to Kipling. It's beautifully told, if I'm honest, the original. I've tried to do it justice here but Kipling had a way with it. A man in my office once refused to do the tea round for six months and also didn't develop a hump, but did eventually have to make a very large number of teas all at once as a form of communal reckoning.`,
+
+    "The Selfish Giant": `Right. This is an Oscar Wilde one. There's a giant with a beautiful garden, and children play in it while he's away. He comes back, puts up a wall, says keep out, my garden. Garden goes into permanent winter because he's shut the children out — snow, frost, the whole thing, while everywhere else it's spring. A small boy gets in through a hole one day, climbs a tree, tree immediately blossoms. Giant sees this from the window, understands suddenly, tears the wall down, lets all the children in. Garden becomes spring. But the small boy — he can't find him again. Years pass. Giant grows old. One winter morning he looks out and sees the little tree in the corner in blossom, and the small boy is under it, and the boy has wounds on his hands and feet. Giant is angry, says who hurt you. Boy says these are the wounds of love, and he's actually Jesus, come to take the giant to his garden — meaning heaven. Giant is found dead later that morning under the tree, covered in white blossom. I'm not going to make a joke about that one. It's very moving.`,
+
+    "The Happy Prince": `So there's a statue of a prince on a tall column in a city — a gilded statue, covered in gold, with sapphires for eyes and a red ruby in his sword hilt. A swallow stops to rest on him on his way south for winter. Prince can see all the suffering in the city from his height and asks the swallow to take his ruby to a sick boy, then his sapphires to a seamstress and a match boy. Then asks the swallow to peel off his gold leaf — bit by bit — for the poor. Swallow stays too long, missing his migration window, and dies at the prince's feet. The statue's now dull and plain and the town council melt it down. The melted heart doesn't melt — thrown away. God asks an angel to bring the two most precious things in the city — angel brings the dead swallow and the broken heart. That's another Wilde one. He was very good at sad beautiful things. The swallow gets me every time. Loyal past all reason. Reminds me of a dog I once knew called Bernard who refused to go inside when you weren't home and just sat on the doorstep getting rained on.`,
+
+    "The Steadfast Tin Soldier": `Right. There's a tin soldier — one of twenty-five, all made from one tin spoon — and he's only got one leg because there wasn't quite enough tin. He sees a paper ballerina in a toy theatre, falls in love with her, thinks she's one-legged too because she's standing on one leg with the other behind her. A goblin in a snuffbox warns him off, he ignores it. Next day he falls out a window, lands in the street, gets rained on, two boys put him in a paper boat, he sails down the gutter into a drainpipe, a water rat chases him for a toll, he gets swallowed by a fish. Fish gets sold, fish gets gutted, soldier found inside, taken back to the same house. He sees the ballerina again. Then a boy throws him in the fire — no reason given, just does it. The soldier melts, but faces her the whole time without flinching. Wind blows the ballerina in after him. In the morning all that's left is a little tin heart and a burnt tinsel rose. That's another devastating one. These Scandinavians don't mess about. A man called Graham Fencepost once faced something terrible with great dignity and I thought of the tin soldier.`,
+
+    "The Wild Swans": `So there's a princess called Elisa and her eleven brothers, and their stepmother is a wicked queen who turns the brothers into swans. Elisa's trying to rescue them. She finds an old woman who tells her the only way to break the spell is to weave eleven shirts from stinging nettles, and while she's doing it she must not speak a single word, or one word will kill her brothers. She sets about it in silence, weaving nettles, hands bleeding. A king finds her, falls in love with her, marries her, but she can't speak to explain herself. An archbishop thinks she's a witch. People turn against her. She's sentenced to be burned. On the cart to the execution she's still weaving — nearly done. Swans arrive. She throws the shirts over them, they become her brothers — the last one is still missing one sleeve so that brother keeps one swan's wing instead of an arm. She can finally speak, explains everything. She's freed. The shirts with nettles — her bleeding hands silently weaving. That image. I don't know. There are some stories that are so committed to their own logic they stop being stories and become something else. This is one of them.`,
+
+    "East of the Sun, West of the Moon": `Right. Norwegian story. A poor family, and a white bear arrives at the door, offers wealth in exchange for the youngest daughter. Girl goes with him, he brings her to a fine castle. By night a man sleeps in her bed in the dark and always gone by morning. She gets homesick, visits her mother, mother says light a candle and look at him. She does. He's a prince. Three drops of tallow fall on him, he wakes up. Says the spell meant if she'd held out a year without looking he'd have been free, but now he has to marry a troll princess who lives east of the sun and west of the moon. He disappears. She goes searching. Speaks to the east wind, the west wind, the south wind, the north wind — north wind takes her there, to the castle east of the sun and west of the moon. Troll princess's nose is very long apparently. Bride contest — wash the tallow out of his shirt, only she can do it. Prince pours wine for the troll princess until she explodes, which the trolls apparently do. They go home. I've had shirts that were difficult to get stains out of but I've never invited a series of winds about it.`,
+
+    "The Fisherman and His Soul": `This is another Oscar Wilde one. A fisherman catches a mermaid in his net, falls in love with her, she says she'll love him if he sends his soul away — mermaids can't love souls apparently. He goes to a priest, gets turned away, goes to a witch, learns how to send his soul out of his body. Soul leaves, fisherman lives with the mermaid under the sea. But the soul — every year it comes back to tempt him back to land. First year, tells him about a dancing girl. Second year, tells him about rubies. Third year, says I have a heart now and I need you. Fisherman comes back to land. Mermaid dies, washed up by the sea. Fisherman dies of grief. The priest — who'd refused to help — buries them in unconsecrated ground. But in spring the most beautiful flowers grow there, and the priest changes, and starts speaking of the love of God without anger. It's strange and sad and very beautiful. I can't summarise Wilde without feeling I've done something slightly wrong to it, like putting good cheese in a sandwich and then squashing the sandwich.`,
+
+    "Bluebeard": `Right. This is a grim one. There's a man with a blue beard — very wealthy, several wives who've all mysteriously disappeared. Marries a local girl. Goes away on a trip, gives her keys to every room, says she can go anywhere except one small room. Do not open that room. She opens it. Inside: all the previous wives. She drops the key, tries to clean it, blood won't come off the key — it's a magic key, I think. Bluebeard comes home, sees the key, knows she's been in the room. Says he has to kill her. She stalls for time, says let me say my prayers, calls to her sister from the tower — sister, do you see our brothers coming? Brothers arrive on horseback at the last minute, kill Bluebeard. She inherits everything. The whole story is essentially: do not marry a man with a blue beard who has had too many wives. Which as guidance goes is fairly specific but I think you can generalise it outwards. A man called Terry Fossgate once gave me a very specific warning about a particular brand of margarine and I've always taken it in a broader spirit.`,
+
+    "The Tinderbox": `Right. This is Hans Christian Andersen. A soldier comes back from war, meets a witch who asks him to climb a tree and get her tinderbox. In the tree there are rooms with dogs guarding treasure — one with eyes like saucers, one like mill wheels, one like the round tower in Copenhagen. He fills his pockets, gets the tinderbox, comes back up, refuses to tell the witch why she wants it, she won't say, he chops her head off. Has the treasure. Lives lavishly in the city. Runs out of money, discovers the tinderbox summons the dogs who bring him anything he wants. Sees the princess through a window, asks a dog to bring her. She's reported to have been dreaming of walking — king and queen are suspicious. Eventually the soldier's found, sentenced to hang. At the gallows he asks to smoke his pipe, lights the tinderbox, dogs appear, demolish the soldiers and the king and queen, town cheers because they didn't like the king anyway, soldier marries the princess. Quite violent. The dogs with enormous eyes have stayed with me. I had a dog once called Brian whose eyes were not enormous but who had a very committed stare.`,
+
+    "Vasilisa the Beautiful": `So there's a girl, Vasilisa, and her mother dies and gives her a little doll. Says keep the doll, feed it, and it will help you. Father remarries, stepmother and stepsisters are horrible. They send Vasilisa to Baba Yaga's house — the chicken-legged house — to get fire, hoping she'll be eaten. Baba Yaga sets Vasilisa tasks every night, the doll does them for her while she sleeps. After three days Baba Yaga's so impressed she gives her the fire in a skull whose eye sockets glow. Vasilisa takes it home. The skull burns the stepmother and stepsisters to ash, again. Vasilisa goes to live with an old woman in the city, weaves cloth so fine no one can figure out how it's done, cloth gets brought to the tsar, tsar insists on meeting whoever made it, falls in love with Vasilisa, marries her. The doll lives in her pocket until the end of her days. It's a very cosy story when you remove the skull and the ash. The doll reminded me of a lucky pen I had for eleven years until I lent it to a man called Eric Brambling and never got it back.`,
+
+    "The Little Match Girl": `Right. This is a very sad Andersen one and I want to prepare you. New Year's Eve, very cold, a little girl is trying to sell matches in the street. She's barefoot — lost one slipper in the snow — and she's afraid to go home because she hasn't sold any and her father will be angry. She starts lighting matches to warm herself. In the light of each match she sees wonderful things — a warm stove, a roast goose that walks toward her, a Christmas tree, and finally her dead grandmother, who was the only one who loved her. She uses all the matches to keep her grandmother with her. In the morning she's found frozen, but with a smile. The story says she went with her grandmother to where there is no cold and no hunger. I told you it was sad. Andersen could be absolutely devastating. The contrast — these warm visions in the cold — is almost unbearably well done. I read it once on a train between Darlington and York and a woman across from me asked if I was alright, and I said yes, I'm fine, it's just a story about matches.`,
+
+    "Tom Thumb": `So there's a couple who want a child, and they say they'd take one no bigger than a thumb. They get Tom Thumb. Very small. He goes out into the world, gets swallowed by a cow, shouts from inside until they think the cow's possessed and sell it. Gets swallowed by various animals at various points — he spends a lot of time inside things. He's always escaping. In the German version he gets into a robbers' den, shouts instructions to them from inside a mousehole, they think it's a ghost, he steals their money and goes home. In the English version he ends up at the court of King Arthur, becomes a favourite, eventually dies fighting a spider — dies in the field of battle, as it were, though the field is a very small field from anyone else's perspective. He's a cheerful figure, Tom Thumb. Always in danger, always escaping. A man I knew called Phil Peach was similarly good at getting out of things. Commitments mainly rather than cow stomachs, but the energy was the same.`,
+
+    "The Goose That Laid the Golden Eggs": `Right. This is a very short one. A man and his wife have a goose. Goose lays one golden egg every morning. They're doing quite well. But then they think — if there's one egg a day, surely there are lots of eggs inside the goose, and if we get them all at once we'll be very rich very quickly. So they kill the goose. There are no eggs inside. Just normal goose interior. And now there's no golden egg tomorrow, or the day after, or ever. The end. It's really just two sentences of story and one very clean moral about patience and greed. I think about it every time I'm tempted to rush something that's working. I once had a recipe that was going very well and I turned the heat up because I wanted it quicker. I don't need to tell you how that went. A man called Neil Frisk did the same thing with a business that was growing steadily and you could argue the goose and the goose are the same goose, philosophically speaking.`,
+
+    "Puss in Boots": `So there's this lad, youngest of three brothers, and when their father dies he gets nothing except the cat. Brothers get the mill and the donkey. He's a bit fed up about this. But the cat — and this is the thing — the cat is clever. Very clever. Cat asks for a pair of boots, which the lad provides, and then the cat goes off and starts telling everyone that his owner is the Marquis of Carabas, which he isn't, he's just a lad with a cat. Cat brings gifts to the king, keeps bigging up this fake marquis. Arranges for the lad to look like he's been robbed so the king gives him fine clothes. There's a giant who can turn into animals — cat tricks him into becoming a mouse, eats him, claims his castle. King turns up, thinks the lad owns the castle, lets him marry the princess. The cat becomes a great lord. The lad just sort of went along with it. I had a cat once called Brian who showed no interest whatsoever in improving my social standing. Just sat on the boiler and looked at me with very flat eyes.`,
+
+    "The Elves and the Shoemaker": `Right. A shoemaker, very poor, only leather for one more pair of shoes. Cuts it out, goes to bed. Wakes up in the morning — shoes are finished. Perfect stitching. Better than he could have done himself. Sells them, makes good money, buys leather for two more pairs. Same thing. Wakes up, done. This goes on. He gets wealthy. He and his wife decide to stay up and watch. Two tiny elves come in at midnight, sit at the workbench, work furiously all night, shoes done by dawn, they disappear before sunlight. Shoemaker and wife want to thank them. Notice the elves have no clothes — just working naked in the cold workshop, which seems like something you should address. They make tiny clothes — little waistcoats, trousers, hats — leave them out instead of leather. Elves arrive, find the clothes, put them on, are so delighted they dance away and never come back. The shoemaker does fine on his own from then on. I like the idea of the elves being pleased enough to retire. They'd done enough, apparently. A man called Howard Grint once helped me with some paperwork and then said "right, that's me done," and I've always felt that was the correct attitude.`,
+
+    "Rumplestiltskin's Sister": `This one I might have made up. Right. No. Let me think. Actually — I've been thinking about a story called The Name of the Helper, which is a variant. Actually, now I come to it, I might be thinking of Tom Tit Tot, which is the English version of Rumpelstiltskin. There's a girl who can't spin, her mother boasts she can spin five skeins a day — told this to the king, who marries her but says if she can't spin five skeins a day for the last month of the year he'll kill her. First eleven months are fine. Then this creature appears — called Tom Tit Tot — and offers to spin for her in exchange for her name, and if she can't guess his name by month end, she goes with him. She has one guess left, a messenger spots the creature dancing in the woods singing his name. She says Tom Tit Tot. His face goes very long and he flies away into the dark. Essentially Rumpelstiltskin but with a better name, I think. Tom Tit Tot. You wouldn't forget that. A man I knew was once called something so memorable that everyone referred to him by it immediately and never used his actual name. I can't tell you what it was but it involved a swan and a car park.`
+  };
+
+  const THINKING_PHRASES = [
+    "Bob's having a think...",
+    "Right, so, hang on...",
+    "Bob's trying to remember how it goes...",
+    "Give him a moment...",
+    "He's getting there...",
+    "Bob's recalling a man he once knew...",
+  ];
+
+  let selected = null;
+  let speaking = false;
+  let thinkTimeout = null;
+
+  // Build buttons — Humpty Dumpty is secret, only via the envelope
+  const grid = document.getElementById('btnGrid');
+  Object.keys(STORIES).filter(t => t !== 'Humpty Dumpty').forEach(title => {
+    const btn = document.createElement('button');
+    btn.className = 'story-btn';
+    btn.textContent = title;
+    btn.addEventListener('click', () => pick(title, btn));
+    grid.appendChild(btn);
+  });
+
+  function pickByTitle(title) {
+    // Deselect all grid buttons, then trigger story directly (no grid btn needed)
+    clearTimeout(thinkTimeout);
+    stopReading();
+    document.querySelectorAll('.story-btn').forEach(b => b.classList.remove('active'));
+    selected = title;
+
+    document.getElementById('output').classList.remove('visible');
+    document.getElementById('placeholder').style.display = 'none';
+    const thinking = document.getElementById('thinking');
+    thinking.classList.add('visible');
+
+    let i = 0;
+    thinking.textContent = THINKING_PHRASES[0];
+    const phraseInterval = setInterval(() => {
+      i = (i + 1) % THINKING_PHRASES.length;
+      thinking.textContent = THINKING_PHRASES[i];
+    }, 800);
+
+    thinkTimeout = setTimeout(() => {
+      clearInterval(phraseInterval);
+      thinking.classList.remove('visible');
+      document.getElementById('outputTitle').textContent = title;
+      document.getElementById('outputText').textContent = STORIES[title];
+      document.getElementById('readLabel').textContent = 'read aloud';
+      document.getElementById('output').classList.add('visible');
+      document.getElementById('output').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 2200);
+  }
+
+  function pick(title, btn) {
+    // Deselect if same
+    if (selected === title) {
+      selected = null;
+      btn.classList.remove('active');
+      document.getElementById('output').classList.remove('visible');
+      document.getElementById('placeholder').style.display = 'block';
+      return;
+    }
+
+    // Clear previous
+    clearTimeout(thinkTimeout);
+    stopReading();
+    document.querySelectorAll('.story-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selected = title;
+
+    // Hide output, show thinking
+    document.getElementById('output').classList.remove('visible');
+    document.getElementById('placeholder').style.display = 'none';
+    const thinking = document.getElementById('thinking');
+    thinking.classList.add('visible');
+
+    // Cycle through thinking phrases
+    let i = 0;
+    thinking.textContent = THINKING_PHRASES[0];
+    const phraseInterval = setInterval(() => {
+      i = (i + 1) % THINKING_PHRASES.length;
+      thinking.textContent = THINKING_PHRASES[i];
+    }, 800);
+
+    // After 2.2s, reveal story
+    thinkTimeout = setTimeout(() => {
+      clearInterval(phraseInterval);
+      thinking.classList.remove('visible');
+
+      document.getElementById('outputTitle').textContent = title;
+      document.getElementById('outputText').textContent = STORIES[title];
+      document.getElementById('readLabel').textContent = 'read aloud';
+      document.getElementById('output').classList.add('visible');
+
+      // Scroll to output
+      document.getElementById('output').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 2200);
+  }
+
+  function toggleRead() {
+    if (speaking) {
+      stopReading();
+    } else {
+      startReading();
+    }
+  }
+
+  function startReading() {
+    if (!selected) return;
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(STORIES[selected]);
+    const voices = window.speechSynthesis.getVoices();
+    const brit = voices.find(v => v.lang === 'en-GB') || voices.find(v => v.lang.startsWith('en'));
+    if (brit) utt.voice = brit;
+    utt.rate = 0.87;
+    utt.pitch = 0.94;
+    utt.onend = () => {
+      speaking = false;
+      document.getElementById('readLabel').textContent = 'read aloud';
+    };
+    speaking = true;
+    document.getElementById('readLabel').textContent = 'stop';
+    window.speechSynthesis.speak(utt);
+  }
+
+  function stopReading() {
+    window.speechSynthesis.cancel();
+    speaking = false;
+    document.getElementById('readLabel').textContent = 'read aloud';
+  }
+
+  // Load voices
+  window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+
+  // PWA install
+  let deferredPrompt;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!localStorage.getItem('installDismissed')) {
+      document.getElementById('install-banner').classList.add('show');
+    }
+  });
+
+  function installApp() {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(() => {
+        deferredPrompt = null;
+        document.getElementById('install-banner').classList.remove('show');
+      });
+    }
+  }
+
+  function dismissInstall() {
+    localStorage.setItem('installDismissed', '1');
+    document.getElementById('install-banner').classList.remove('show');
+  }
+</script>
+
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js")}</script>
+</body>
+</html>
